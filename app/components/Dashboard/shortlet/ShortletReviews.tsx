@@ -13,15 +13,53 @@ interface ShortletReviewsProps {
 }
 
 const formatReviewDate = (review: ShortletPublicReview) => {
-  if (review.stay?.month) return review.stay.month;
   const date = new Date(review.createdAt);
-  return Number.isNaN(date.getTime())
-    ? review.createdAt
-    : date.toLocaleDateString("en-NG", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      });
+  return Number.isNaN(date.getTime()) ? "Recently" : formatRelativeTime(date);
+};
+
+const formatRelativeTime = (date: Date) => {
+  const elapsedMilliseconds = Math.max(0, Date.now() - date.getTime());
+  const elapsedDays = Math.floor(elapsedMilliseconds / (24 * 60 * 60 * 1000));
+
+  if (elapsedDays === 0) return "Today";
+  if (elapsedDays === 1) return "1 day ago";
+  if (elapsedDays < 7) return `${elapsedDays} days ago`;
+
+  const elapsedWeeks = Math.floor(elapsedDays / 7);
+  if (elapsedWeeks === 1) return "1 week ago";
+  if (elapsedWeeks < 5) return `${elapsedWeeks} weeks ago`;
+
+  const elapsedMonths = Math.floor(elapsedDays / 30);
+  if (elapsedMonths === 1) return "1 month ago";
+  if (elapsedMonths < 12) return `${elapsedMonths} months ago`;
+
+  const elapsedYears = Math.floor(elapsedDays / 365);
+  return elapsedYears === 1 ? "1 year ago" : `${elapsedYears} years ago`;
+};
+
+const formatStayDuration = (review: ShortletPublicReview) => {
+  if (!review.stay?.checkIn || !review.stay?.checkOut) return null;
+
+  const checkIn = new Date(`${review.stay.checkIn}T00:00:00`);
+  const checkOut = new Date(`${review.stay.checkOut}T00:00:00`);
+  if (Number.isNaN(checkIn.getTime()) || Number.isNaN(checkOut.getTime())) {
+    return null;
+  }
+
+  const nights = Math.round(
+    (checkOut.getTime() - checkIn.getTime()) / (24 * 60 * 60 * 1000),
+  );
+  if (nights < 1) return null;
+  if (nights === 1) return "Stayed one night";
+  if (nights < 7) return `Stayed ${nights} nights`;
+  if (nights === 7) return "Stayed one week";
+  return `Stayed ${nights} nights`;
+};
+
+const formatRelativeResponseDate = (value: string) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return formatRelativeTime(date);
 };
 
 function ReviewCard({
@@ -29,15 +67,18 @@ function ReviewCard({
   showFullComment = false,
   expanded = false,
   onToggle,
+  showHostResponse = false,
 }: {
   review: ShortletPublicReview;
   showFullComment?: boolean;
   expanded?: boolean;
   onToggle?: () => void;
+  showHostResponse?: boolean;
 }) {
   const guestName = review.guest?.displayName || "Guest";
   const isLong = review.comment.length > 150;
   const showFull = showFullComment || expanded || !isLong;
+  const stayDuration = formatStayDuration(review);
 
   return (
     <article className="min-w-0 border-b border-gray-200 py-6 last:border-b-0">
@@ -57,13 +98,12 @@ function ReviewCard({
 
         <div>
           <h3 className="font-semibold text-gray-900">{guestName}</h3>
-          <p className="text-sm text-gray-500">{formatReviewDate(review)}</p>
         </div>
       </div>
 
-      <div className="mb-2 flex items-center gap-2 text-sm">
+      <div className="mb-2 flex flex-wrap items-center gap-2 text-sm text-gray-600">
         <span
-          className="flex items-center gap-1"
+          className="flex items-center gap-1 text-gray-900"
           aria-label={`${review.rating} out of 5 stars`}
         >
           {Array.from({ length: 5 }, (_, index) => (
@@ -78,6 +118,14 @@ function ReviewCard({
             />
           ))}
         </span>
+        <span className="text-gray-400">·</span>
+        <span>{formatReviewDate(review)}</span>
+        {stayDuration && (
+          <>
+            <span className="text-gray-400">·</span>
+            <span>{stayDuration}</span>
+          </>
+        )}
         {review.verifiedBooking && (
           <span className="inline-flex items-center gap-1 text-gray-500">
             <BadgeCheck size={14} className="text-[#43A047]" />
@@ -102,7 +150,7 @@ function ReviewCard({
         </button>
       )}
 
-      {review.hostResponse?.text && (
+      {showHostResponse && review.hostResponse?.text && (
         <div className="mt-4 rounded-xl bg-gray-50 p-4">
           <p className="text-xs font-semibold uppercase text-gray-500">
             Host response
@@ -110,6 +158,11 @@ function ReviewCard({
           <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-gray-700">
             {review.hostResponse.text}
           </p>
+          {review.hostResponse.respondedAt && (
+            <p className="mt-2 text-xs text-gray-500">
+              {formatRelativeResponseDate(review.hostResponse.respondedAt)}
+            </p>
+          )}
         </div>
       )}
     </article>
@@ -252,7 +305,12 @@ export default function ShortletReviews({
 
             <div className="overflow-y-auto px-5 sm:px-7">
               {reviews.map((review) => (
-                <ReviewCard key={review.id} review={review} showFullComment />
+                <ReviewCard
+                  key={review.id}
+                  review={review}
+                  showFullComment
+                  showHostResponse
+                />
               ))}
               {count > reviews.length && (
                 <p className="border-t border-gray-200 py-4 text-sm text-gray-500">

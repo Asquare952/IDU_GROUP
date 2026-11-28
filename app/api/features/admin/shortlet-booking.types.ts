@@ -75,6 +75,12 @@ export type AdminShortletBookingDetailResponse = {
 
 export type AdminDepositClaim = AdminShortletDepositClaim & {
   booking_id?: string;
+  bookingId?: string;
+  id?: string;
+  booking?: {
+    id?: string;
+    booking_id?: string;
+  } | null;
 };
 
 export type AdminDepositClaimsResponse = {

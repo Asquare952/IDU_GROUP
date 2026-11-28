@@ -41,6 +41,29 @@ const formatDate = (value: string | null | undefined) => {
 const isResolvedClaim = (claim: AdminDepositClaim) =>
   Boolean(claim.deposit_claim_decision);
 
+const getClaimBookingId = (claim: AdminDepositClaim): string | null => {
+  const record = claim as AdminDepositClaim & Record<string, unknown>;
+  const candidates = [
+    record.booking_id,
+    record.bookingId,
+    record.booking && typeof record.booking === "object"
+      ? (record.booking as Record<string, unknown>).id
+      : undefined,
+    record.booking && typeof record.booking === "object"
+      ? (record.booking as Record<string, unknown>).booking_id
+      : undefined,
+    record.id,
+  ];
+
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && candidate.trim()) {
+      return candidate.trim();
+    }
+  }
+
+  return null;
+};
+
 const Page = () => {
   const {
     isLoading: isAuthLoading,
@@ -155,7 +178,7 @@ const Page = () => {
                 </thead>
                 <tbody className="divide-y divide-gray-100">
                   {claims.map((claim, index) => {
-                    const bookingId = claim.booking_id;
+                    const bookingId = getClaimBookingId(claim);
                     const key = bookingId || `claim-${index}`;
                     const isExpanded = Boolean(
                       bookingId && expandedBookingId === bookingId,
