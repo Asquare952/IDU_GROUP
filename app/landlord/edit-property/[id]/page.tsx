@@ -330,8 +330,8 @@ export default function Page() {
         status: data.status,
         furnishingStatus: data.furnishedStatus,
         amenities,
-        ...(removedImages.length ? { images: existingImages } : {}),
-        ...(removedVideos.length ? { videos: existingVideos } : {}),
+        images: existingImages,
+        videos: existingVideos,
       } as UpdateShortletPayload;
       updateShortlet(shortletPayload, callbacks);
       return;
