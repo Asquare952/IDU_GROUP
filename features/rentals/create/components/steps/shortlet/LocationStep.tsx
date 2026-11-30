@@ -125,7 +125,7 @@ const LocationStep = ({ methods, errors }: Props) => {
               </label>
               <input
                 {...methods.register("landmark")}
-                placeholder="e.g. Luxury 3-Bedroom apartment with Ocean View"
+                placeholder="e.g. Near a popular landmark, bus stop, or shopping mall"
                 className="w-full p-4 bg-[#F8FAFC] rounded-2xl border-none focus:ring-2 focus:ring-[#4CAF50]"
               />
             </div>

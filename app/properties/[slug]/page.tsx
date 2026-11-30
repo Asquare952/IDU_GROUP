@@ -25,6 +25,9 @@ import {
   MessageSquare,
   User,
   CalendarDays,
+  ArrowLeft,
+  Heart,
+  Share2,
 } from "lucide-react";
 import Image from "next/image";
 import Navbar from "@/app/components/Header";
@@ -42,6 +45,8 @@ import {
   useRentRental,
   useLockRental,
   useBookRental,
+  useLikeRental,
+  useUnlikeRental,
 } from "@/app/api/features/progress/progress.queries";
 import { useCreateConversation } from "@/app/api/features/chat/chat.queries";
 import { sanitizeConversationId } from "@/app/api/features/chat/chat.api";
@@ -96,6 +101,7 @@ function PropertyDesktopViewContent() {
   const slug = Array.isArray(params.slug) ? params.slug[0] : params.slug;
   const isShortletRoute = searchParams.get("model") === "shortlet";
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
+  const [isLiked, setIsLiked] = useState(false);
   const [showAllTips, setShowAllTips] = useState(false);
   const [isBookInspectionsOpen, setisBookInspectionOpen] = useState(false);
   const [pinAction, setPinAction] = useState<
@@ -104,6 +110,8 @@ function PropertyDesktopViewContent() {
   const { mutate: handleLock, isPending: isLocking } = useLockRental();
   const { mutate: handleRent, isPending: isRenting } = useRentRental();
   const { mutate: handleBook, isPending: isBooking } = useBookRental();
+  const { mutate: likeRental } = useLikeRental();
+  const { mutate: unlikeRental } = useUnlikeRental();
   const {
     mutate: handleShortletBook,
     isPending: isShortletBooking,
@@ -177,12 +185,18 @@ function PropertyDesktopViewContent() {
     setShortletGuests(1);
   }, [slug]);
 
+  useEffect(() => {
+    setIsLiked(Boolean(property?.liked));
+  }, [property?.id, property?.liked]);
+
   const showFooter = !isLoggedIn;
 
   if (isLoading) {
     return (
       <div className="bg-white min-h-screen">
-        <Navbar />
+        <div className="hidden md:block">
+          <Navbar />
+        </div>
         <div className="flex items-center justify-center py-32">
           <Loader2 size={32} className="animate-spin text-[#4CAF50]" />
         </div>
@@ -194,7 +208,9 @@ function PropertyDesktopViewContent() {
   if (isError) {
     return (
       <div className="bg-white min-h-screen">
-        <Navbar />
+        <div className="hidden md:block">
+          <Navbar />
+        </div>
         <div className="max-w-[1280px] mx-auto px-6 py-20 text-center">
           <p className="text-red-500 text-lg">
             {(error as Error).message || "Failed to load this property."}
@@ -215,7 +231,9 @@ function PropertyDesktopViewContent() {
   if (!property) {
     return (
       <div className="bg-white min-h-screen">
-        <Navbar />
+        <div className="hidden md:block">
+          <Navbar />
+        </div>
         <div className="max-w-[1280px] mx-auto px-6 py-20 text-center">
           <p className="text-gray-600 text-lg">Property not found.</p>
           <button
@@ -241,6 +259,47 @@ function PropertyDesktopViewContent() {
   const landlordName = property.User
     ? `${property.User.full_name}`.trim()
     : "Verified Landlord";
+
+  const toggleLike = () => {
+    if (!hasAccessToken()) {
+      router.push("/login");
+      return;
+    }
+
+    const wasLiked = isLiked;
+    setIsLiked(!wasLiked);
+    (wasLiked ? unlikeRental : likeRental)(String(property.id), {
+      onError: () => {
+        setIsLiked(wasLiked);
+        toast.error("Could not update your saved properties. Please try again.");
+      },
+    });
+  };
+
+  const shareProperty = async () => {
+    const shareData = {
+      title: property.title,
+      url: window.location.href,
+    };
+
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+        return;
+      }
+
+      await navigator.clipboard.writeText(shareData.url);
+      toast.success("Property link copied.");
+    } catch (shareError) {
+      if (
+        shareError instanceof DOMException &&
+        shareError.name === "AbortError"
+      ) {
+        return;
+      }
+      toast.error("Could not share this property. Please try again.");
+    }
+  };
 
   const access = hasAccessToken() as any;
   // The backend currently identifies shortlets through the listing type or a
@@ -318,15 +377,17 @@ function PropertyDesktopViewContent() {
   };
   return (
     <div className="bg-white min-h-screen">
-      <Navbar />
+      <div className="hidden md:block">
+        <Navbar />
+      </div>
 
-      <main className="max-w-[1280px] mx-auto px-6 py-10">
-        <div className="mb-6 text-sm text-gray-500 font-medium">
+      <main className="mx-auto max-w-[1280px] px-0 py-0 md:px-6 md:py-10">
+        <div className="mb-6 hidden text-sm font-medium text-gray-500 md:block">
           Properties / <span className="text-gray-900">{property.title}</span>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
-          <div className="lg:col-span-2 space-y-8">
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-3">
+          <div className="lg:col-span-2">
             <Swiper
               modules={[Navigation, Thumbs]}
               spaceBetween={10}
@@ -335,12 +396,12 @@ function PropertyDesktopViewContent() {
                   thumbsSwiper && !thumbsSwiper.destroyed ? thumbsSwiper : null,
               }}
               onSlideChange={(swiper) => setActiveIndex(swiper.activeIndex)}
-              className="rounded-3xl"
+              className="relative h-[min(65vh,560px)] min-h-[360px] overflow-hidden rounded-none md:h-auto md:aspect-video md:rounded-3xl"
             >
               {property.images.map((img, index) => (
                 <SwiperSlide key={index}>
                   <div
-                    className="relative aspect-video w-full overflow-hidden rounded-3xl"
+                    className="relative h-full w-full cursor-pointer overflow-hidden md:rounded-3xl"
                     onClick={() => {
                       setActiveIndex(index);
                       setOpen(true);
@@ -348,57 +409,113 @@ function PropertyDesktopViewContent() {
                   >
                     <Image
                       src={img}
-                      alt={`image ${index + 1}`}
-                      width={500}
-                      height={700}
-                      className=" w-full object-cover"
+                      alt={`${property.title} photo ${index + 1}`}
+                      fill
+                      sizes="(max-width: 767px) 100vw, 66vw"
+                      className="object-cover"
                     />
                   </div>
                 </SwiperSlide>
               ))}
-              <div className="absolute bottom-5 right-5 z-20 rounded-full bg-black/70 px-4 py-2 text-white">
+              <div className="absolute bottom-5 right-5 z-20 rounded-full bg-black/70 px-4 py-2 text-sm text-white">
                 {activeIndex + 1}/{property.images.length}
+              </div>
+              <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between p-4 md:hidden">
+                <button
+                  type="button"
+                  onClick={() =>
+                    window.history.length > 1
+                      ? router.back()
+                      : router.push("/properties")
+                  }
+                  aria-label="Go back"
+                  className="flex size-12 items-center justify-center rounded-full bg-white/85 text-gray-900 shadow-sm backdrop-blur"
+                >
+                  <ArrowLeft size={22} />
+                </button>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={shareProperty}
+                    aria-label="Share property"
+                    className="flex size-12 items-center justify-center rounded-full bg-white/85 text-gray-900 shadow-sm backdrop-blur"
+                  >
+                    <Share2 size={21} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={toggleLike}
+                    aria-label={
+                      isLiked ? "Remove from saved properties" : "Save property"
+                    }
+                    className="flex size-12 items-center justify-center rounded-full bg-white/85 text-gray-900 shadow-sm backdrop-blur"
+                  >
+                    <Heart
+                      size={22}
+                      className={isLiked ? "fill-rose-600 text-rose-600" : ""}
+                    />
+                  </button>
+                </div>
               </div>
             </Swiper>
 
-            <Swiper
-              onSwiper={setThumbsSwiper}
-              modules={[Thumbs, FreeMode]}
-              watchSlidesProgress
-              freeMode
-              spaceBetween={10}
-              slidesPerView={5}
-              allowTouchMove
-              touchRatio={1}
-              scrollbar={{
-                draggable: true,
-                hide: false,
-              }}
-              breakpoints={{
-                320: {
-                  slidesPerView: 3,
-                },
-                640: {
-                  slidesPerView: 4,
-                },
-                1024: {
-                  slidesPerView: 5,
-                },
-              }}
-              className="mt-4 overflow-visible"
-            >
-              {property.images.map((img, index) => (
-                <SwiperSlide key={index}>
-                  <Image
-                    src={img}
-                    alt={`Thumbnail ${index + 1}`}
-                    width={100}
-                    height={100}
-                    className="h-24 w-full cursor-pointer rounded-xl object-cover"
-                  />
-                </SwiperSlide>
-              ))}
-            </Swiper>
+            <div className="relative z-10 -mt-6 space-y-8 rounded-t-3xl bg-white px-5 pt-7 md:mt-4 md:rounded-none md:bg-transparent md:px-0 md:pt-0">
+              <div className="md:hidden">
+                <h1 className="text-2xl font-semibold leading-tight text-gray-900">
+                  {property.title}
+                </h1>
+                <p className="mt-2 text-base text-gray-500">
+                  {[
+                    isShortlet
+                      ? [property.area, property.city]
+                          .filter(Boolean)
+                          .join(", ")
+                      : property.location,
+                    property.propertyType,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              </div>
+
+              <Swiper
+                onSwiper={setThumbsSwiper}
+                modules={[Thumbs, FreeMode]}
+                watchSlidesProgress
+                freeMode
+                spaceBetween={10}
+                slidesPerView={5}
+                allowTouchMove
+                touchRatio={1}
+                scrollbar={{
+                  draggable: true,
+                  hide: false,
+                }}
+                breakpoints={{
+                  320: {
+                    slidesPerView: 3,
+                  },
+                  640: {
+                    slidesPerView: 4,
+                  },
+                  1024: {
+                    slidesPerView: 5,
+                  },
+                }}
+                className="mt-4 hidden overflow-visible md:block"
+              >
+                {property.images.map((img, index) => (
+                  <SwiperSlide key={index}>
+                    <Image
+                      src={img}
+                      alt={`Thumbnail ${index + 1}`}
+                      width={100}
+                      height={100}
+                      className="h-24 w-full cursor-pointer rounded-xl object-cover"
+                    />
+                  </SwiperSlide>
+                ))}
+              </Swiper>
 
             <div className="grid grid-cols-1 gap-1.5">
               {property.videos.map((video, index) => (
@@ -686,9 +803,10 @@ function PropertyDesktopViewContent() {
                 </div>
               </div>
             )}
+            </div>
           </div>
 
-          <div className="lg:col-span-1">
+          <div className="px-5 pb-8 lg:col-span-1 lg:px-0 lg:pb-0">
             <div className="sticky top-10 space-y-6 lg:top-24 h-fit">
               <div className="bg-white border border-gray-100 p-8 rounded-[40px] shadow-xl shadow-gray-200/50">
                 <div className="flex items-center gap-3 mb-6 rounded-2xl border border-gray-100 bg-gray-50 p-3">
