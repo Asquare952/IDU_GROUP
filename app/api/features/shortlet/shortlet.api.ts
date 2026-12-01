@@ -60,6 +60,8 @@ export type UpdateShortletPayload = Partial<
 > & {
   images?: string[];
   videos?: string[];
+  imageFiles?: File[];
+  videoFiles?: File[];
 };
 
 type RawShortlet = Record<string, unknown>;
@@ -397,7 +399,7 @@ export const getShortletApiError = (
           ? error.response.data.error
           : typeof error.response?.data?.details === "string"
             ? error.response.data.details
-        : error.message;
+            : error.message;
     return { code, message, status: error.response?.status };
   }
 
@@ -566,8 +568,7 @@ export const normalizeShortlet = (raw: RawShortlet): Property => {
     landmark: asOptionalString(raw.landmark),
     cleaningFee: asOptionalNumber(raw.cleaningFee),
     securityDeposit:
-      asOptionalNumber(raw.cautionFee) ??
-      asOptionalNumber(raw.securityDeposit),
+      asOptionalNumber(raw.cautionFee) ?? asOptionalNumber(raw.securityDeposit),
     minimumStay: asOptionalNumber(raw.minimumStay),
     maximumStay: asOptionalNumber(raw.maximumStay),
     availableFrom: asOptionalString(raw.availableFrom),
@@ -756,9 +757,7 @@ const normalizeGuestBooking = (value: unknown): ShortletGuestBooking => {
                 verifiedBooking: review.verifiedBooking === true,
                 guest: reviewGuest
                   ? {
-                      displayName: asOptionalString(
-                        reviewGuest.displayName,
-                      ),
+                      displayName: asOptionalString(reviewGuest.displayName),
                       profileImage:
                         asOptionalString(reviewGuest.profileImage) ?? null,
                     }
@@ -766,9 +765,7 @@ const normalizeGuestBooking = (value: unknown): ShortletGuestBooking => {
                 hostResponse: hostResponse
                   ? {
                       text: asString(hostResponse.text),
-                      respondedAt: asOptionalString(
-                        hostResponse.respondedAt,
-                      ),
+                      respondedAt: asOptionalString(hostResponse.respondedAt),
                       updatedAt: asOptionalString(hostResponse.updatedAt),
                     }
                   : null,
@@ -864,7 +861,9 @@ export const submitShortletInspection = async (
 
   const response = await api.post<ShortletInspectionResponse>(endpoint, body);
   if (!response.data.success) {
-    throw new Error(response.data.message || "Unable to submit the inspection.");
+    throw new Error(
+      response.data.message || "Unable to submit the inspection.",
+    );
   }
   return response.data;
 };
@@ -921,9 +920,10 @@ export const submitShortletReview = async ({
 export const fetchHostShortletReviews = async (
   filters: ShortletHostReviewFilters = {},
 ): Promise<ShortletHostReview[]> => {
-  const response = await api.get<
-    ShortletListApiResponse<ShortletHostReview[]>
-  >("/shortlet/host/reviews", { params: filters });
+  const response = await api.get<ShortletListApiResponse<ShortletHostReview[]>>(
+    "/shortlet/host/reviews",
+    { params: filters },
+  );
   if (!Array.isArray(response.data.data)) {
     throw new Error("The host reviews response did not contain a review list.");
   }
@@ -1020,9 +1020,25 @@ export const updateShortlet = async (
   identifier: string,
   payload: UpdateShortletPayload,
 ) => {
+  const { images, videos, imageFiles, videoFiles, ...fields } = payload;
+  const body = new FormData();
+
+  Object.entries(fields).forEach(([key, value]) => {
+    if (value !== undefined && value !== null) {
+      body.append(
+        key,
+        typeof value === "string" ? value : JSON.stringify(value),
+      );
+    }
+  });
+  if (images !== undefined) body.append("images", JSON.stringify(images));
+  if (videos !== undefined) body.append("videos", JSON.stringify(videos));
+  imageFiles?.forEach((file) => body.append("images", file));
+  videoFiles?.forEach((file) => body.append("videos", file));
+
   const response = await api.put<ApiResponse<unknown>>(
     `/shortlet/update/${encodeURIComponent(identifier)}`,
-    payload,
+    imageFiles?.length || videoFiles?.length ? body : payload,
   );
   return response.data;
 };

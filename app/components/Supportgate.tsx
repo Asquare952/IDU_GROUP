@@ -14,7 +14,10 @@ const HIDDEN_PATHS = [
   "/super-admin/analytics",
   "/super-admin/notifications",
   "/landlord/upload-listings/long-term",
+  "/landlord/upload-listings",
   "/landlord/upload-listings/shortlet",
+  "/landlord/edit-property",
+  "/landlord/my-listings",
 ];
 
 export default function SupportGate() {
