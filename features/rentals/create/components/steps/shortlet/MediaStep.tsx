@@ -36,7 +36,7 @@ const MediaStep = ({
           <input
             type="file"
             multiple
-            accept="image/jpeg,image/png,image/webp,image/gif"
+            accept="image/jpeg,image/png,image/webp,image/avif"
             onChange={handleImageChange}
             className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
           />
@@ -46,7 +46,7 @@ const MediaStep = ({
               Click to upload or drag images
             </p>
             <p className="text-xs text-slate-400 mt-1">
-              {images.length} image(s) selected • Max 5MB each
+              {images.length} new image(s) selected • Max 15 images, 50MB each
             </p>
           </div>
         </div>
@@ -88,7 +88,7 @@ const MediaStep = ({
           <input
             type="file"
             multiple
-            accept="video/mp4,video/quicktime,video/x-msvideo,video/webm,video/mpeg"
+            accept="video/mp4,video/quicktime,video/webm"
             onChange={handleVideoChange}
             className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
           />
@@ -98,7 +98,7 @@ const MediaStep = ({
               Click to upload or drag videos (MP4, MOV, WebM)
             </p>
             <p className="text-xs text-slate-400 mt-1">
-              {videos.length} video(s) selected • Max 50MB each
+              {videos.length} new video(s) selected • Max 2 videos, 50MB each
             </p>
           </div>
         </div>

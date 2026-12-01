@@ -13,6 +13,7 @@ import {
 import {
   getShortletApiError,
   useFetchShortletById,
+  useShortletAvailability,
   useUpdateShortlet,
   type UpdateShortletPayload,
 } from "@/app/api/features/shortlet";
@@ -106,6 +107,10 @@ export default function Page() {
     enabled: Boolean(id) && !isShortletRequest,
   });
   const shortletQuery = useFetchShortletById(id, isShortletRequest);
+  const shortletAvailabilityQuery = useShortletAvailability(
+    id,
+    isShortletRequest,
+  );
   const rental = isShortletRequest ? shortletQuery.data : rentalQuery.data;
   const isLoading = isShortletRequest
     ? shortletQuery.isLoading
@@ -129,7 +134,7 @@ export default function Page() {
     trigger,
     handleSubmit,
     watch,
-    formState: { errors },
+    formState: { errors, dirtyFields },
   } = methods;
   const [step, setStep] = useState(0);
   const [amenities, setAmenities] = useState<string[]>([]);
@@ -140,6 +145,7 @@ export default function Page() {
   const [removedImages, setRemovedImages] = useState<string[]>([]);
   const [removedVideos, setRemovedVideos] = useState<string[]>([]);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const shortlet =
     isShortletRequest ||
     Boolean(
@@ -233,8 +239,32 @@ export default function Page() {
     event: React.ChangeEvent<HTMLInputElement>,
     kind: "image" | "video",
   ) => {
-    const files = Array.from(event.target.files ?? []).filter((file) =>
-      file.type.startsWith(`${kind}/`),
+    const selectedFiles = Array.from(event.target.files ?? []);
+    const validTypes =
+      kind === "image"
+        ? ["image/jpeg", "image/png", "image/webp", "image/avif"]
+        : ["video/mp4", "video/quicktime", "video/webm"];
+    const validFiles = selectedFiles.filter((file) =>
+      validTypes.includes(file.type),
+    );
+    const fileLimit = kind === "image" ? 15 : 2;
+    const currentCount =
+      kind === "image"
+        ? existingImages.length + images.length
+        : existingVideos.length + videos.length;
+    const allowedCount = Math.max(0, fileLimit - currentCount);
+    const files = validFiles
+      .filter((file) => file.size <= 50 * 1024 * 1024)
+      .slice(0, allowedCount);
+
+    setUploadError(
+      selectedFiles.length !== validFiles.length
+        ? `Use ${kind === "image" ? "JPEG, PNG, WEBP, or AVIF images" : "MP4, MOV, or WEBM videos"}.`
+        : validFiles.some((file) => file.size > 50 * 1024 * 1024)
+          ? "Each file must be 50MB or smaller."
+          : validFiles.length > allowedCount
+            ? `A shortlet can have up to ${kind === "image" ? "15 images" : "2 videos"}.`
+            : null,
     );
     if (kind === "image") {
       setImages((current) => [...current, ...files]);
@@ -298,41 +328,93 @@ export default function Page() {
     };
 
     if (isShortletRequest) {
-      const shortletPayload = {
-        title: data.title,
-        description: data.description,
-        rentalModel: data.rentalModel,
-        propertyType: data.propertyType,
-        bedrooms: number(data.bedrooms),
-        bathrooms: number(data.bathrooms),
-        livingRooms: number(data.livivngRooms),
-        guestCapacity: number(data.guestCapacity),
-        address: data.address,
-        city: data.city,
-        area: data.area,
-        landmark: data.landmark,
-        pricePerNight: number(data.pricePerNight),
-        cleaningFee: number(data.cleaningFee),
-        securityDeposit: number(data.securityDeposit),
-        minimumStay: stayNightsOrDefault(data.minimumStay, 1),
-        maximumStay: stayNightsOrDefault(data.maximumStay, 30),
-        availableFrom: data.availableFrom,
-        availableTo: data.availableTo,
-        checkInTime: data.checkInTime,
-        checkOutTime: data.checkOutTime,
-        smokingAllowed: data.smokingAllowed === "true",
-        petsAllowed: data.petsAllowed === "true",
-        partiesAllowed: data.partiesAllowed === "true",
-        houseRules: String(data.houseRules ?? "")
+      const shortletDetails = rental as ShortletProperty;
+      const availabilityChanged =
+        data.availableFrom !== dateInputValue(shortletDetails.availableFrom) ||
+        data.availableTo !== dateInputValue(shortletDetails.availableTo);
+      const conflictingBooking = availabilityChanged
+        ? shortletAvailabilityQuery.data?.bookedRanges.find(
+            ({ checkIn, checkOut }) =>
+              checkIn < data.availableFrom || checkOut > data.availableTo,
+          )
+        : undefined;
+      if (conflictingBooking) {
+        setSubmitError(
+          `The new availability period excludes a confirmed booking from ${conflictingBooking.checkIn} to ${conflictingBooking.checkOut}. Keep those dates available or cancel that booking first.`,
+        );
+        return;
+      }
+      if (existingImages.length + images.length === 0) {
+        setSubmitError("A shortlet must have at least one image.");
+        return;
+      }
+      const shortletPayload: UpdateShortletPayload = {};
+      if (dirtyFields.title) shortletPayload.title = data.title;
+      if (dirtyFields.description)
+        shortletPayload.description = data.description;
+      if (dirtyFields.rentalModel)
+        shortletPayload.rentalModel =
+          data.rentalModel as UpdateShortletPayload["rentalModel"];
+      if (dirtyFields.propertyType)
+        shortletPayload.propertyType =
+          data.propertyType as UpdateShortletPayload["propertyType"];
+      if (dirtyFields.bedrooms)
+        shortletPayload.bedrooms = number(data.bedrooms);
+      if (dirtyFields.bathrooms)
+        shortletPayload.bathrooms = number(data.bathrooms);
+      if (dirtyFields.livivngRooms)
+        shortletPayload.livingRooms = number(data.livivngRooms);
+      if (dirtyFields.guestCapacity)
+        shortletPayload.guestCapacity = number(data.guestCapacity);
+      if (dirtyFields.address)
+        shortletPayload.address = String(data.address ?? "");
+      if (dirtyFields.city) shortletPayload.city = String(data.city ?? "");
+      if (dirtyFields.area) shortletPayload.area = String(data.area ?? "");
+      if (dirtyFields.landmark)
+        shortletPayload.landmark = String(data.landmark ?? "");
+      if (dirtyFields.pricePerNight)
+        shortletPayload.pricePerNight = number(data.pricePerNight);
+      if (dirtyFields.cleaningFee)
+        shortletPayload.cleaningFee = number(data.cleaningFee);
+      if (dirtyFields.securityDeposit)
+        shortletPayload.securityDeposit = number(data.securityDeposit);
+      if (dirtyFields.minimumStay)
+        shortletPayload.minimumStay = stayNightsOrDefault(data.minimumStay, 1);
+      if (dirtyFields.maximumStay)
+        shortletPayload.maximumStay = stayNightsOrDefault(data.maximumStay, 30);
+      if (dirtyFields.availableFrom)
+        shortletPayload.availableFrom = String(data.availableFrom ?? "");
+      if (dirtyFields.availableTo)
+        shortletPayload.availableTo = String(data.availableTo ?? "");
+      if (dirtyFields.checkInTime)
+        shortletPayload.checkInTime = String(data.checkInTime ?? "");
+      if (dirtyFields.checkOutTime)
+        shortletPayload.checkOutTime = String(data.checkOutTime ?? "");
+      if (dirtyFields.smokingAllowed)
+        shortletPayload.smokingAllowed = data.smokingAllowed === "true";
+      if (dirtyFields.petsAllowed)
+        shortletPayload.petsAllowed = data.petsAllowed === "true";
+      if (dirtyFields.partiesAllowed)
+        shortletPayload.partiesAllowed = data.partiesAllowed === "true";
+      if (dirtyFields.houseRules)
+        shortletPayload.houseRules = String(data.houseRules ?? "")
           .split(/\n/)
           .map((rule) => rule.trim())
-          .filter(Boolean),
-        status: data.status,
-        furnishingStatus: data.furnishedStatus,
-        amenities,
-        images: existingImages,
-        videos: existingVideos,
-      } as UpdateShortletPayload;
+          .filter(Boolean);
+      if (dirtyFields.status) shortletPayload.status = data.status;
+      if (dirtyFields.furnishedStatus)
+        shortletPayload.furnishingStatus =
+          data.furnishedStatus as UpdateShortletPayload["furnishingStatus"];
+      if (
+        JSON.stringify(amenities) !==
+        JSON.stringify((rental as ShortletProperty).amenities ?? [])
+      ) {
+        shortletPayload.amenities = amenities;
+      }
+      if (removedImages.length) shortletPayload.images = existingImages;
+      if (removedVideos.length) shortletPayload.videos = existingVideos;
+      if (images.length) shortletPayload.imageFiles = images;
+      if (videos.length) shortletPayload.videoFiles = videos;
       updateShortlet(shortletPayload, callbacks);
       return;
     }
@@ -401,9 +483,11 @@ export default function Page() {
               <button
                 type="button"
                 onClick={() => setRemovedImages((current) => [...current, src])}
-                disabled={shortlet && existingImages.length <= 1}
+                disabled={
+                  shortlet && existingImages.length + images.length <= 1
+                }
                 title={
-                  shortlet && existingImages.length <= 1
+                  shortlet && existingImages.length + images.length <= 1
                     ? "A shortlet must keep at least one image."
                     : undefined
                 }
@@ -502,12 +586,21 @@ export default function Page() {
                   {step === 3 && (
                     <>
                       {existingMedia}
-                      <p className="rounded-xl bg-blue-50 p-4 text-sm text-blue-800">
-                        The shortlet update API currently accepts existing
-                        image/video URLs only, not file uploads. You can remove
-                        existing media above; adding new media requires backend
-                        upload support.
-                      </p>
+                      <MediaStep
+                        images={images}
+                        videos={videos}
+                        imagePreviews={imagePreviews}
+                        videoPreviews={videoPreviews}
+                        handleImageChange={(e) => addMedia(e, "image")}
+                        handleVideoChange={(e) => addMedia(e, "video")}
+                        removeImage={(i) => removeNew("image", i)}
+                        removeVideo={(i) => removeNew("video", i)}
+                      />
+                      {uploadError && (
+                        <p className="rounded-xl bg-red-50 p-3 text-sm text-red-600">
+                          {uploadError}
+                        </p>
+                      )}
                     </>
                   )}
                   {step === 4 && (

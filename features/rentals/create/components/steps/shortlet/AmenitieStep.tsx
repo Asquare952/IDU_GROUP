@@ -74,6 +74,7 @@ const amenityCategories: AmenityCategory[] = [
       { value: "Microwave", label: "Microwave" },
       { value: "Cooking basics", label: "Cooking basics" },
       { value: "Dining area", label: "Dining area" },
+      { value: "Chef on demand", label: "Chef on demand" },
     ],
   },
   {
@@ -82,6 +83,8 @@ const amenityCategories: AmenityCategory[] = [
     items: [
       { value: "Hot water", label: "Hot water" },
       { value: "Treated water supply", label: "Treated water supply" },
+      { value: "Water", label: "Water" },
+      { value: "Shower", label: "Shower" },
       { value: "Towels", label: "Towels" },
       { value: "Clean towels", label: "Clean towels" },
       { value: "Hair dryer", label: "Hair dryer" },
